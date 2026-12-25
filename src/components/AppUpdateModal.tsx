@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom';
 import React, { useState } from 'react';
+import { Browser } from '@capacitor/browser';
 import { Sparkles, Download, ArrowUpCircle, X, ShieldAlert, Globe, CheckCircle2 } from 'lucide-react';
 import { appUpdateService, type AppUpdateConfig, CURRENT_APP_VERSION } from '../services/appUpdateService';
 
@@ -20,10 +21,19 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
 
   if (!isOpen || typeof document === 'undefined') return null;
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     const targetUrl = updateConfig.apkDownloadUrl || updateConfig.downloadUrl || 'https://github.com/Md-Masud285/quicklife/releases';
     setIsDownloading(true);
     if (targetUrl) {
+      const isNative = typeof window !== 'undefined' && ((window as any).Capacitor?.isNativePlatform?.() || window.location.protocol === 'capacitor:');
+      if (isNative) {
+        try {
+          await Browser.open({ url: targetUrl });
+          return;
+        } catch {
+          // fallback below
+        }
+      }
       window.open(targetUrl, '_blank', 'noopener,noreferrer');
     }
   };

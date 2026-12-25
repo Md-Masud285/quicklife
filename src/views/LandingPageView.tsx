@@ -37,7 +37,6 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({ onLaunchWebApp
   const [openFaq, setOpenFaq] = useState<number | null>(1); // Open FAQ 2 by default so user immediately sees safety answer
 
   useEffect(() => {
-    setUpdateConfig(appUpdateService.getConfig());
     const unsub = appUpdateService.subscribe((info) => {
       setUpdateConfig(info.updateConfig);
     });

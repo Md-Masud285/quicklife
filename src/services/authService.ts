@@ -117,7 +117,9 @@ class AuthService {
     if (typeof window !== 'undefined') {
       try {
         sessionStorage.setItem('ql_otp_' + cleanIdentifier, JSON.stringify({ code, expiresAt }));
-      } catch (e) {}
+      } catch {
+        // ignore sessionStorage write failure
+      }
     }
 
     const sendRes = await apiConfigService.sendEmailOtp(cleanIdentifier, code);
@@ -154,7 +156,9 @@ class AuthService {
       try {
         const stored = sessionStorage.getItem('ql_otp_' + cleanIdentifier);
         if (stored) pending = JSON.parse(stored);
-      } catch (e) {}
+      } catch {
+        // ignore sessionStorage parse failure
+      }
     }
 
     // 1. Check if OTP exists

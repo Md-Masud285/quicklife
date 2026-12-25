@@ -144,12 +144,12 @@ async function applyIcons() {
     console.log(`Injected ${addedCount} native permissions & lockscreen flags into AndroidManifest.xml`);
   }
 
-  // 5. Update build.gradle to versionCode 101, versionName "1.0.1", and permanent signing config
+  // 5. Update build.gradle to versionCode 102, versionName "1.0.2", and permanent signing config
   const gradlePath = path.join(__dirname, 'android', 'app', 'build.gradle');
   if (fs.existsSync(gradlePath)) {
     let gradle = fs.readFileSync(gradlePath, 'utf8');
-    gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode 101');
-    gradle = gradle.replace(/versionName\s+["'][^"']+["']/, 'versionName "1.0.1"');
+    gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode 102');
+    gradle = gradle.replace(/versionName\s+["'][^"']+["']/, 'versionName "1.0.2"');
 
     // Inject permanent signing config so every build uses the exact same signature
     if (!gradle.includes('signingConfigs {') && fs.existsSync(path.join(__dirname, 'quicklife-release.keystore'))) {
@@ -176,7 +176,7 @@ async function applyIcons() {
     }
 
     fs.writeFileSync(gradlePath, gradle, 'utf8');
-    console.log('Updated android/app/build.gradle to versionCode 101 and versionName 1.0.1');
+    console.log('Updated android/app/build.gradle to versionCode 102 and versionName 1.0.2');
   }
 
   console.log('ALL ANDROID LAUNCHER ICONS, STRINGS AND NATIVE PERMISSIONS SUCCESSFULLY CONFIGURED!');

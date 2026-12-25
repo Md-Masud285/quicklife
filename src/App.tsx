@@ -33,6 +33,7 @@ import { AppUpdateModal } from './components/AppUpdateModal';
 import { NotificationPermissionModal } from './components/NotificationPermissionModal';
 import { alarmSoundManager } from './utils/audioAlarm';
 import { normalizeToMinutes } from './utils/timeUtils';
+import { Browser } from '@capacitor/browser';
 import { BellRing, Square } from 'lucide-react';
 
 export const App: React.FC = () => {
@@ -51,31 +52,36 @@ export const App: React.FC = () => {
   });
 
   // User Auth & Modals
-  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() =>
+    typeof window !== 'undefined' ? authService.getCurrentUser() : null
+  );
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState<boolean>(false);
   const [isCompleteProfileModalOpen, setIsCompleteProfileModalOpen] = useState<boolean>(false);
   const [isAdminLoginModalOpen, setIsAdminLoginModalOpen] = useState<boolean>(false);
   const [isAdminViewOpen, setIsAdminViewOpen] = useState<boolean>(false);
-  // Notification & Alarm Permission Prompt state
-  const [isPermissionModalOpen, setIsPermissionModalOpen] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    // Don't show if already granted
-    if (notificationService.checkPermission()) return false;
-    // Don't show if 2-hour remind later is active
-    if (notificationService.isRemindLaterActive()) return false;
-    return true;
+  // Notification & Alarm Permission Prompt state (determined asynchronously via real OS check)
+  const [isPermissionModalOpen, setIsPermissionModalOpen] = useState<boolean>(false);
+
+
+  // Core Data States (initialized lazily from localStorage to avoid redundant mount renders)
+  const [donors, setDonors] = useState<BloodDonor[]>(() =>
+    typeof window !== 'undefined' ? getSavedBloodDonors() : []
+  );
+  const [myProfile, setMyProfileState] = useState<BloodDonor | null>(() =>
+    typeof window !== 'undefined' ? getMyDonorProfile() : null
+  );
+  const [emergencyContacts, setEmergencyContacts] = useState<PersonalEmergencyContact[]>(() => {
+    if (typeof window === 'undefined') return [];
+    const u = authService.getCurrentUser();
+    return getPersonalEmergencyContacts(u?.id);
   });
+  const [medicines, setMedicines] = useState<MedicineReminder[]>(() =>
+    typeof window !== 'undefined' ? getMedicineReminders() : []
+  );
 
-
-  // Core Data States
-  const [donors, setDonors] = useState<BloodDonor[]>([]);
-  const [myProfile, setMyProfileState] = useState<BloodDonor | null>(null);
-  const [emergencyContacts, setEmergencyContacts] = useState<PersonalEmergencyContact[]>([]);
-  const [medicines, setMedicines] = useState<MedicineReminder[]>([]);
-
-  // Active Ringing Alarm Notification state
-  const [ringingMedicine, setRingingMedicine] = useState<MedicineReminder | null>(null);
+  // Active Ringing Alarm Notification state (supports multiple medicines at the same time)
+  const [ringingMedicines, setRingingMedicines] = useState<MedicineReminder[]>([]);
 
   // In-App Auto Update state
   const [updateInfo, setUpdateInfo] = useState<{ hasUpdate: boolean; updateConfig: AppUpdateConfig }>({
@@ -83,20 +89,24 @@ export const App: React.FC = () => {
     updateConfig: appUpdateService.getConfig(),
   });
 
-  // Load Initial Data & Persistent User & Cloud Sync
+  // Load Initial Data & Cloud Sync
   useEffect(() => {
     githubSyncService.pullFromCloud();
-    setCurrentUser(authService.getCurrentUser());
-    setDonors(getSavedBloodDonors());
-    setMyProfileState(getMyDonorProfile());
-    setEmergencyContacts(getPersonalEmergencyContacts());
-    setMedicines(getMedicineReminders());
 
-    // Prompt notification permissions on load
-    notificationService.requestPermission();
+    // Check real OS notification permission & sync native alarms
+    const checkAndSyncNotifications = async () => {
+      await notificationService.ensureChannels();
+      const granted = await notificationService.checkPermissionAsync();
+      if (granted) {
+        setIsPermissionModalOpen(false);
+        await notificationService.syncMedicineAlarms(getMedicineReminders());
+      } else if (!notificationService.isRemindLaterActive()) {
+        setIsPermissionModalOpen(true);
+      }
+    };
+    checkAndSyncNotifications();
 
-    // Check for App Updates
-    setUpdateInfo(appUpdateService.checkForUpdates());
+    // Subscribe for App Updates
     const unsubUpdate = appUpdateService.subscribe((info) => {
       setUpdateInfo(info);
     });
@@ -110,19 +120,23 @@ export const App: React.FC = () => {
 
     window.addEventListener('ql_cloud_data_synced', handleCloudSync);
 
-    // Real-time Cloud Sync on App Open, Visibility Change & Focus
+    // Real-time Cloud Sync & Permission Re-check on App Open, Visibility Change & Focus
     const handleFocusSync = () => {
       githubSyncService.pullFromCloud();
       setUpdateInfo(appUpdateService.checkForUpdates());
+      checkAndSyncNotifications();
     };
 
-    window.addEventListener('focus', handleFocusSync);
-    document.addEventListener('visibilitychange', () => {
+    const handleVisibilityChange = () => {
       if (!document.hidden) {
         githubSyncService.pullFromCloud();
         setUpdateInfo(appUpdateService.checkForUpdates());
+        checkAndSyncNotifications();
       }
-    });
+    };
+
+    window.addEventListener('focus', handleFocusSync);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     // Periodic Background Cloud Sync (Every 20 seconds)
     const syncInterval = setInterval(() => {
@@ -133,6 +147,7 @@ export const App: React.FC = () => {
       unsubUpdate();
       window.removeEventListener('ql_cloud_data_synced', handleCloudSync);
       window.removeEventListener('focus', handleFocusSync);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       clearInterval(syncInterval);
     };
   }, []);
@@ -190,9 +205,9 @@ export const App: React.FC = () => {
         lastPreReminderMinuteChecked.current = currentMinuteOfDay;
       }
 
-      // 2. Exact-Time Main Alarm Trigger
+      // 2. Exact-Time Main Alarm Trigger (Supports multiple medicines scheduled at the same minute)
       if (lastAlarmMinuteChecked.current !== currentMinuteOfDay) {
-        const match = medicines.find(m => {
+        const matches = medicines.filter(m => {
           if (!m.isEnabled) return false;
           const allTimes = m.times && m.times.length > 0 ? m.times : (m.time ? [m.time] : []);
           return allTimes.some(t => {
@@ -201,28 +216,32 @@ export const App: React.FC = () => {
           });
         });
 
-        if (match && !ringingMedicine) {
-          setRingingMedicine(match);
+        if (matches.length > 0 && ringingMedicines.length === 0) {
+          setRingingMedicines(matches);
 
-          // Native vibration and push notification in background
-          notificationService.showAlarmNotification(
-            match.medicineName,
-            match.dosage || '১ ডোজ',
-            match.mealTime,
-            match.id
-          );
-
-          const mode = match.soundMode ?? ((match as any).soundType === 'custom' ? 'custom' : 'default');
-          if (mode === 'voice') {
-            alarmSoundManager.playVoiceAlarm(
-              match.medicineName,
-              match.dosage,
-              match.mealTime,
-              'bn',
-              match.voiceNote
+          // Native vibration and push notification for every matched medicine
+          matches.forEach(m => {
+            notificationService.showAlarmNotification(
+              m.medicineName,
+              m.dosage || '১ ডোজ',
+              m.mealTime,
+              m.id
             );
-          } else if (mode === 'custom' && match.customAudioData) {
-            alarmSoundManager.playCustomAudio(match.customAudioData);
+          });
+
+          const primary = matches[0];
+          const mode = primary.soundMode ?? ((primary as any).soundType === 'custom' ? 'custom' : 'default');
+          if (mode === 'voice') {
+            const combinedNames = matches.map(m => m.medicineName).join(' এবং ');
+            alarmSoundManager.playVoiceAlarm(
+              combinedNames,
+              matches.length > 1 ? 'নির্ধারিত ডোজ' : primary.dosage,
+              primary.mealTime,
+              'bn',
+              primary.voiceNote
+            );
+          } else if (mode === 'custom' && primary.customAudioData) {
+            alarmSoundManager.playCustomAudio(primary.customAudioData);
           } else {
             alarmSoundManager.playDefaultAlarm();
           }
@@ -236,12 +255,12 @@ export const App: React.FC = () => {
     const timer = setInterval(checkAlarms, 1000);
 
     return () => clearInterval(timer);
-  }, [medicines, ringingMedicine]);
+  }, [medicines, ringingMedicines]);
 
   // Stop Ringing Alarm
   const handleDismissAlarm = () => {
     alarmSoundManager.stopAlarm();
-    setRingingMedicine(null);
+    setRingingMedicines([]);
   };
 
   // Handlers for Blood Donors
@@ -295,6 +314,7 @@ export const App: React.FC = () => {
   const handleSaveMedicines = (list: MedicineReminder[]) => {
     setMedicines(list);
     saveMedicineReminders(list);
+    notificationService.syncMedicineAlarms(list);
   };
 
   // Auth Callbacks
@@ -319,11 +339,15 @@ export const App: React.FC = () => {
     setIsAdminViewOpen(false);
   };
 
-  const handleOpenLandingPage = () => {
+  const handleOpenLandingPage = async () => {
     const isNative = typeof window !== 'undefined' && ((window as any).Capacitor?.isNativePlatform?.() || window.location.protocol === 'capacitor:');
     if (isNative) {
       // In native Android APK: open official link in phone's default external browser (Chrome, etc.)
-      window.open('https://quicklife99.vercel.app', '_system');
+      try {
+        await Browser.open({ url: 'https://quicklife99.vercel.app' });
+      } catch {
+        window.open('https://quicklife99.vercel.app', '_system');
+      }
     } else {
       setIsLandingViewOpen(true);
     }
@@ -355,27 +379,31 @@ export const App: React.FC = () => {
         </header>
 
         {/* Live Ringing Alarm Notification Overlay Banner */}
-        {ringingMedicine && (
+        {ringingMedicines.length > 0 && (
           <div className="fixed top-16 left-4 right-4 z-50 max-w-md mx-auto animate-bounce">
-            <div className="rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 p-4 text-white shadow-2xl border-2 border-white/40 flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
+            <div className="rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 p-4 text-white shadow-2xl border-2 border-white/40 flex items-center justify-between gap-3">
+              <div className="flex items-center space-x-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
                   <BellRing className="w-6 h-6 text-white animate-spin" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-amber-200">
                     ওষুধ খাওয়ার অ্যালার্ম বাজছে!
                   </div>
-                  <div className="text-sm font-black">{ringingMedicine.medicineName}</div>
-                  <div className="text-xs text-rose-100">
-                    {ringingMedicine.dosage} • {ringingMedicine.times && ringingMedicine.times.length > 0 ? ringingMedicine.times.join(', ') : (ringingMedicine.time || '')}
+                  <div className="text-sm font-black truncate">
+                    {ringingMedicines.map(m => m.medicineName).join(' + ')}
+                  </div>
+                  <div className="text-xs text-rose-100 truncate">
+                    {ringingMedicines.length > 1
+                      ? `${ringingMedicines.length}টি ওষুধ একসাথে নির্ধারিত`
+                      : `${ringingMedicines[0].dosage} • ${ringingMedicines[0].times && ringingMedicines[0].times.length > 0 ? ringingMedicines[0].times.join(', ') : (ringingMedicines[0].time || '')}`}
                   </div>
                 </div>
               </div>
 
               <button
                 onClick={handleDismissAlarm}
-                className="bg-white text-rose-700 hover:bg-slate-100 px-3.5 py-2 rounded-xl text-xs font-black shadow-lg flex items-center space-x-1 active:scale-95 transition"
+                className="shrink-0 bg-white text-rose-700 hover:bg-slate-100 px-3.5 py-2 rounded-xl text-xs font-black shadow-lg flex items-center space-x-1 active:scale-95 transition"
               >
                 <Square className="w-3.5 h-3.5 fill-rose-700" />
                 <span>অ্যালার্ম বন্ধ</span>
@@ -531,7 +559,10 @@ export const App: React.FC = () => {
         <NotificationPermissionModal
           isOpen={isPermissionModalOpen}
           onClose={() => setIsPermissionModalOpen(false)}
-          onPermissionGranted={() => setIsPermissionModalOpen(false)}
+          onPermissionGranted={() => {
+            setIsPermissionModalOpen(false);
+            notificationService.syncMedicineAlarms(medicines);
+          }}
         />
       </div>
     </div>

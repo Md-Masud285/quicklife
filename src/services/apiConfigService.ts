@@ -54,7 +54,7 @@ class ApiConfigService {
         otpExpiryMinutes: parsed.otpExpiryMinutes || DEFAULT_API_CONFIG.otpExpiryMinutes,
         resendCooldownSeconds: parsed.resendCooldownSeconds || DEFAULT_API_CONFIG.resendCooldownSeconds,
       };
-    } catch (e) {
+    } catch {
       return DEFAULT_API_CONFIG;
     }
   }

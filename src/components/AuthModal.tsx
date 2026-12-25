@@ -113,7 +113,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 } else {
                   setErrorMsg('গুগল অ্যাকাউন্ট থেকে ইমেইল তথ্য পাওয়া যায়নি।');
                 }
-              } catch (fetchErr) {
+              } catch {
                 setIsLoading(false);
                 setErrorMsg('গুগল প্রোফাইল লোড করতে সমস্যা হয়েছে। ইমেইল ওটিপি দিয়ে চেষ্টা করুন।');
               }
@@ -122,7 +122,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         });
 
         tokenClient.requestAccessToken({ prompt: 'select_account' });
-      } catch (err: any) {
+      } catch {
         setIsLoading(false);
         setErrorMsg('গুগল সাইন-ইন সংযোগে সমস্যা হয়েছে। অনুগ্রহ করে সরাসরি ইমেইল ওটিপি দিয়ে প্রবেশ করুন।');
       }
@@ -156,7 +156,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       } else {
         setErrorMsg(res.message);
       }
-    } catch (err: any) {
+    } catch {
       setIsLoading(false);
       setErrorMsg('ওটিপি পাঠাতে সমস্যা হয়েছে। ইন্টারনেট চেক করে পুনরায় চেষ্টা করুন।');
     }

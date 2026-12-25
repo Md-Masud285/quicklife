@@ -50,7 +50,7 @@ export const NotificationPermissionModal: React.FC<NotificationPermissionModalPr
         setStatusMessage('পারমিশন ডিনাই করা হয়েছে। অনুগ্রহ করে আপনার ফোনের সেটিংস থেকে নোটিফিকেশন অন করুন।');
         setShowAndroidGuide(true);
       }
-    } catch (err) {
+    } catch {
       setIsRequesting(false);
       setStatusMessage('পারমিশন চালু করতে সমস্যা হয়েছে। দয়া করে ফোনের সেটিংস চেক করুন।');
     }
@@ -66,10 +66,19 @@ export const NotificationPermissionModal: React.FC<NotificationPermissionModalPr
     }
   };
 
-  const handleAlreadyEnabled = () => {
-    notificationService.markPermissionGranted();
-    if (onPermissionGranted) onPermissionGranted();
-    onClose();
+  const handleAlreadyEnabled = async () => {
+    const granted = await notificationService.checkPermissionAsync();
+    if (granted) {
+      setIsSuccess(true);
+      setStatusMessage('নোটিফিকেশন ও অ্যালার্ম পারমিশন নিশ্চিত হয়েছে!');
+      setTimeout(() => {
+        if (onPermissionGranted) onPermissionGranted();
+        onClose();
+      }, 1000);
+    } else {
+      setStatusMessage('ফোনের সিস্টেমে এখনো নোটিফিকেশন অফ রয়েছে। অনুগ্রহ করে সেটিংস থেকে চালু করুন।');
+      setShowAndroidGuide(true);
+    }
   };
 
   const handleRemindIn2Hours = () => {

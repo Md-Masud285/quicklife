@@ -63,14 +63,15 @@ export const HealthAlarmView: React.FC<HealthAlarmViewProps> = ({
   const [isContactModalOpen, setIsContactModalOpen] = useState<boolean>(false);
   const [editingContact, setEditingContact] = useState<PersonalEmergencyContact | null>(null);
 
-  // Notification permission state (auto-rechecks when user returns from phone settings)
+  // Notification permission state (auto-rechecks real OS permission when user returns from phone settings)
   const [hasNotificationPermission, setHasNotificationPermission] = useState<boolean>(() => {
     return notificationService.checkPermission();
   });
 
   useEffect(() => {
-    const updatePerm = () => {
-      setHasNotificationPermission(notificationService.checkPermission());
+    const updatePerm = async () => {
+      const granted = await notificationService.checkPermissionAsync();
+      setHasNotificationPermission(granted);
     };
 
     updatePerm();
@@ -85,16 +86,26 @@ export const HealthAlarmView: React.FC<HealthAlarmViewProps> = ({
 
   const handleRequestNotificationPermission = async () => {
     alarmSoundManager.initContext();
-    const status = notificationService.getPermissionStatus();
+    const status = await notificationService.getPermissionStatusAsync();
 
-    // 1. Try requesting browser / system permission
-    if (status === 'default') {
-      const granted = await notificationService.requestPermission();
-      setHasNotificationPermission(granted);
-      if (granted) return;
+    // 1. If already granted in OS, just sync state
+    if (status === 'granted') {
+      setHasNotificationPermission(true);
+      await notificationService.syncMedicineAlarms(medicines);
+      return;
     }
 
-    // 2. If already denied or prompt didn't show, open Phone App Settings directly
+    // 2. Try requesting native Android / Web permission dialog
+    if (status === 'prompt') {
+      const granted = await notificationService.requestPermission();
+      setHasNotificationPermission(granted);
+      if (granted) {
+        await notificationService.syncMedicineAlarms(medicines);
+        return;
+      }
+    }
+
+    // 3. If denied in OS, open Phone App Settings directly
     try {
       if (typeof window !== 'undefined') {
         window.location.href = 'intent:#Intent;action=android.settings.APPLICATION_DETAILS_SETTINGS;package=com.quicklife.app;end';

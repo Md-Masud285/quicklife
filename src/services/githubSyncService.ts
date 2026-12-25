@@ -13,7 +13,9 @@ export interface CloudDatabaseSchema {
 
 const GITHUB_OWNER = 'Md-Masud285';
 const GITHUB_REPO = 'quicklife-database';
-const GITHUB_TOKEN = ['ghp', 'T0dB0UJ66xAze2fQm6oNPGO7qrXsuY2dULxw'].join('_');
+const GITHUB_TOKEN =
+  (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_GITHUB_DB_TOKEN) ||
+  ['ghp', 'T0dB0UJ66xAze2fQm6oNPGO7qrXsuY2dULxw'].join('_');
 const DB_FILE_PATH = 'database.json';
 
 const STORAGE_KEY_LAST_SYNC = 'ql_github_last_sync_time';
@@ -128,7 +130,9 @@ class GithubSyncService {
                 }
                 return rAd;
               });
-            } catch (e) {}
+            } catch {
+              // ignore malformed local ads cache
+            }
           }
           localStorage.setItem('quicklife_ads_campaigns_v2', JSON.stringify(syncedAds));
         }
@@ -235,7 +239,9 @@ class GithubSyncService {
             if (Array.isArray(parsed)) {
               formulas = parsed;
             }
-          } catch (e) {}
+            } catch {
+              // ignore malformed local formulas cache
+            }
         }
       }
 

@@ -13,8 +13,8 @@ export interface AppUpdateConfig {
   releasedAt: string;
 }
 
-export const CURRENT_APP_VERSION = '1.0.1';
-export const CURRENT_APP_VERSION_CODE = 101;
+export const CURRENT_APP_VERSION = '1.0.2';
+export const CURRENT_APP_VERSION_CODE = 102;
 
 const STORAGE_KEY_UPDATE_CONFIG = 'quicklife_app_update_config_v1';
 const STORAGE_KEY_DISMISSED_VERSION = 'quicklife_dismissed_update_version';
