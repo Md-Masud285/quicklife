@@ -151,32 +151,42 @@ async function applyIcons() {
     gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode 102');
     gradle = gradle.replace(/versionName\s+["'][^"']+["']/, 'versionName "1.0.2"');
 
-    // Inject permanent signing config so every build uses the exact same signature
-    if (!gradle.includes('signingConfigs {') && fs.existsSync(path.join(__dirname, 'quicklife-release.keystore'))) {
-      const signingBlock = `    signingConfigs {
+    // AGP 9 removed proguard-android.txt; always ensure proguard-android-optimize.txt is used
+    gradle = gradle.replace(/proguard-android\.txt/g, 'proguard-android-optimize.txt');
+
+    // Safely inject permanent signing config without replacing Capacitor's buildTypes block
+    const keystorePath = path.join(__dirname, 'quicklife-release.keystore');
+    if (!gradle.includes('signingConfigs {') && fs.existsSync(keystorePath)) {
+      const signingConfigsBlock = `    signingConfigs {
         release {
-            storeFile file('../../quicklife-release.keystore')
+            storeFile rootProject.file('../quicklife-release.keystore')
             storePassword 'quicklife123'
             keyAlias 'quicklife'
             keyPassword 'quicklife123'
         }
     }
-    buildTypes {
-        release {
-            signingConfig signingConfigs.release
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+`;
+      if (gradle.match(/\n\s*buildTypes\s*\{/)) {
+        gradle = gradle.replace(/(\n)(\s*buildTypes\s*\{)/, `$1${signingConfigsBlock}$2`);
+        // Assign signingConfig to release buildType
+        if (gradle.match(/buildTypes\s*\{[\s\S]*?release\s*\{/)) {
+          gradle = gradle.replace(/(buildTypes\s*\{[\s\S]*?release\s*\{)/, `$1\n            signingConfig signingConfigs.release`);
         }
-        debug {
-            signingConfig signingConfigs.release
+        // Assign same signingConfig to debug buildType so debug APK updates seamlessly too
+        if (gradle.match(/buildTypes\s*\{[\s\S]*?debug\s*\{/)) {
+          gradle = gradle.replace(/(buildTypes\s*\{[\s\S]*?debug\s*\{)/, `$1\n            signingConfig signingConfigs.release`);
+        } else {
+          gradle = gradle.replace(/(buildTypes\s*\{)/, `$1\n        debug {\n            signingConfig signingConfigs.release\n        }`);
         }
-    }`;
-      gradle = gradle.replace(/buildTypes\s*\{[\s\S]*?\}\s*\}/m, signingBlock);
-      console.log('Injected permanent release keystore into android/app/build.gradle');
+        console.log('Injected permanent release keystore into android/app/build.gradle');
+      }
     }
 
     fs.writeFileSync(gradlePath, gradle, 'utf8');
     console.log('Updated android/app/build.gradle to versionCode 102 and versionName 1.0.2');
+    console.log('--- buildTypes preview ---');
+    const btIdx = gradle.indexOf('signingConfigs');
+    if (btIdx !== -1) console.log(gradle.slice(btIdx, btIdx + 600));
   }
 
   console.log('ALL ANDROID LAUNCHER ICONS, STRINGS AND NATIVE PERMISSIONS SUCCESSFULLY CONFIGURED!');
