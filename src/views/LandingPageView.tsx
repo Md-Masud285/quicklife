@@ -430,7 +430,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({ onLaunchWebApp
               </li>
               <li className="flex items-center space-x-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>স্মার্টফোন ভাইব্রেশন ভাইব্রেটর</span>
+                <span>স্মার্টফোন ভাইব্রেশন অ্যালার্ট</span>
               </li>
               <li className="flex items-center space-x-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />

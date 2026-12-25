@@ -90,20 +90,6 @@ class NotificationService {
     return 'prompt';
   }
 
-  public getPermissionStatus(): NotificationPermission | 'unsupported' {
-    if (typeof window === 'undefined' || !('Notification' in window)) {
-      return 'unsupported';
-    }
-    return Notification.permission;
-  }
-
-  public markPermissionGranted(): void {
-    this.lastKnownPermission = true;
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem(REMIND_LATER_KEY);
-    }
-  }
-
   /**
    * Create high-priority Android Notification Channels so alarms ring and show on Lock Screen
    */
@@ -296,8 +282,8 @@ class NotificationService {
     }
   }
 
-  // Immediate 10-Minute Advance Pre-Reminder Notification (Foreground / Web)
-  public async showPreAlarmNotification(medicineName: string, dosage: string, mealTime: string, medicineId?: string) {
+  // Immediate 10-Minute Advance Pre-Reminder Notification (Web fallback)
+  public showPreAlarmNotification(medicineName: string, dosage: string, mealTime: string, medicineId?: string) {
     if (typeof navigator !== 'undefined' && navigator.vibrate) {
       try {
         navigator.vibrate([250, 100, 250]);
@@ -306,37 +292,11 @@ class NotificationService {
       }
     }
 
-    const mealLabel = this.getMealLabel(mealTime);
-    const title = `⏰ আর ১০ মিনিট পর ওষুধ খাওয়ার সময়!`;
-    const body = `${medicineName} (${dosage || '১ ডোজ'})${mealLabel ? ` • ${mealLabel}` : ''}। অনুগ্রহ করে পানি ও ওষুধ প্রস্তুত রাখুন।`;
-
-    if (this.isNativePlatform()) {
-      try {
-        const granted = await this.checkPermissionAsync();
-        if (!granted) return;
-        await this.ensureChannels();
-        await LocalNotifications.schedule({
-          notifications: [
-            {
-              id: Math.floor(100000 + Math.random() * 800000),
-              title,
-              body,
-              channelId: CHANNEL_PRE_REMINDER,
-              schedule: { at: new Date(Date.now() + 200), allowWhileIdle: true },
-              autoCancel: true,
-            },
-          ],
-        });
-      } catch (err) {
-        console.warn('Native pre-alarm notification failed:', err);
-      }
-      return;
-    }
-
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
       try {
-        const notification = new Notification(title, {
-          body,
+        const mealLabel = this.getMealLabel(mealTime);
+        const notification = new Notification(`⏰ আর ১০ মিনিট পর ওষুধ খাওয়ার সময়!`, {
+          body: `${medicineName} (${dosage || '১ ডোজ'})${mealLabel ? ` • ${mealLabel}` : ''}। অনুগ্রহ করে পানি ও ওষুধ প্রস্তুত রাখুন।`,
           icon: '/favicon.svg',
           badge: '/favicon.svg',
           tag: medicineId ? `med_pre_alarm_${medicineId}` : 'quicklife_pre_alarm',
@@ -354,8 +314,8 @@ class NotificationService {
     }
   }
 
-  // Immediate Exact-Time Main Alarm Notification (Foreground / Web)
-  public async showAlarmNotification(medicineName: string, dosage: string, mealTime: string, medicineId?: string) {
+  // Immediate Exact-Time Main Alarm Notification (Web fallback)
+  public showAlarmNotification(medicineName: string, dosage: string, mealTime: string, medicineId?: string) {
     if (typeof navigator !== 'undefined' && navigator.vibrate) {
       try {
         navigator.vibrate([800, 300, 800, 300, 1500]);
@@ -364,37 +324,11 @@ class NotificationService {
       }
     }
 
-    const mealLabel = this.getMealLabel(mealTime);
-    const title = `🔔 ওষুধ খাওয়ার সময় হয়েছে!`;
-    const body = `এখনই ${medicineName} (${dosage || '১ ডোজ'})${mealLabel ? ` • ${mealLabel}` : ''} সেবন করুন।`;
-
-    if (this.isNativePlatform()) {
-      try {
-        const granted = await this.checkPermissionAsync();
-        if (!granted) return;
-        await this.ensureChannels();
-        await LocalNotifications.schedule({
-          notifications: [
-            {
-              id: Math.floor(100000 + Math.random() * 800000),
-              title,
-              body,
-              channelId: CHANNEL_MAIN_ALARM,
-              schedule: { at: new Date(Date.now() + 200), allowWhileIdle: true },
-              autoCancel: true,
-            },
-          ],
-        });
-      } catch (err) {
-        console.warn('Native alarm notification failed:', err);
-      }
-      return;
-    }
-
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
       try {
-        const notification = new Notification(title, {
-          body,
+        const mealLabel = this.getMealLabel(mealTime);
+        const notification = new Notification(`🔔 ওষুধ খাওয়ার সময় হয়েছে!`, {
+          body: `এখনই ${medicineName} (${dosage || '১ ডোজ'})${mealLabel ? ` • ${mealLabel}` : ''} সেবন করুন।`,
           icon: '/favicon.svg',
           badge: '/favicon.svg',
           tag: medicineId ? `med_alarm_${medicineId}` : 'quicklife_alarm',
@@ -407,7 +341,7 @@ class NotificationService {
           notification.close();
         };
       } catch (err) {
-        console.warn('Native notification failed:', err);
+        console.warn('Web notification failed:', err);
       }
     }
   }

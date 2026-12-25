@@ -154,21 +154,18 @@ export const App: React.FC = () => {
 
   // Audio context warmup on first user interaction
   useEffect(() => {
-    const unlockAudioAndNotification = () => {
+    const unlockAudio = () => {
       alarmSoundManager.initContext();
-      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
-        Notification.requestPermission().catch(() => {});
-      }
-      window.removeEventListener('click', unlockAudioAndNotification);
-      window.removeEventListener('touchstart', unlockAudioAndNotification);
+      window.removeEventListener('click', unlockAudio);
+      window.removeEventListener('touchstart', unlockAudio);
     };
 
-    window.addEventListener('click', unlockAudioAndNotification, { once: true });
-    window.addEventListener('touchstart', unlockAudioAndNotification, { once: true });
+    window.addEventListener('click', unlockAudio, { once: true });
+    window.addEventListener('touchstart', unlockAudio, { once: true });
 
     return () => {
-      window.removeEventListener('click', unlockAudioAndNotification);
-      window.removeEventListener('touchstart', unlockAudioAndNotification);
+      window.removeEventListener('click', unlockAudio);
+      window.removeEventListener('touchstart', unlockAudio);
     };
   }, []);
 
@@ -193,7 +190,7 @@ export const App: React.FC = () => {
             return parsed !== null && parsed === preTargetMinute;
           });
 
-          if (hasPreMatch) {
+          if (hasPreMatch && !notificationService.isNativePlatform()) {
             notificationService.showPreAlarmNotification(
               m.medicineName,
               m.dosage || '১ ডোজ',
@@ -219,15 +216,17 @@ export const App: React.FC = () => {
         if (matches.length > 0 && ringingMedicines.length === 0) {
           setRingingMedicines(matches);
 
-          // Native vibration and push notification for every matched medicine
-          matches.forEach(m => {
-            notificationService.showAlarmNotification(
-              m.medicineName,
-              m.dosage || '১ ডোজ',
-              m.mealTime,
-              m.id
-            );
-          });
+          // Web push notification (on native Android, syncMedicineAlarms already schedules the OS notification)
+          if (!notificationService.isNativePlatform()) {
+            matches.forEach(m => {
+              notificationService.showAlarmNotification(
+                m.medicineName,
+                m.dosage || '১ ডোজ',
+                m.mealTime,
+                m.id
+              );
+            });
+          }
 
           const primary = matches[0];
           const mode = primary.soundMode ?? ((primary as any).soundType === 'custom' ? 'custom' : 'default');
