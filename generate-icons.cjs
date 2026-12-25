@@ -171,7 +171,7 @@ async function applyIcons() {
             signingConfig signingConfigs.release
         }
     }`;
-      gradle = gradle.replace(/buildTypes\s*\{[\s\S]*?\}\s*\}/m, signingBlock + '\n}');
+      gradle = gradle.replace(/buildTypes\s*\{[\s\S]*?\}\s*\}/m, signingBlock);
       console.log('Injected permanent release keystore into android/app/build.gradle');
     }
 
